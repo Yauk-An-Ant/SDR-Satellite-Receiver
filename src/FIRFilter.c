@@ -1,0 +1,91 @@
+#include "FIRFilter.h"
+#include "window.h"
+#include <stdlib.h>
+#include <math.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+static void fir_filter_destroy(FIRFilter* self);
+
+
+
+void init_lpf_taps(FIRFilter* fir, window_function window) {
+    float cutoff = fir->bandwidth / 2.0f / fir->sample_rate;
+    if(cutoff > 0.5f)    cutoff = 0.5f; //make sure below nyquist frequency
+    int num_taps = fir->num_taps;
+    int center_index = (num_taps - 1) / 2;
+    int offset = 0;
+    float sum = 0;
+
+    float* ideal_taps = (float*)malloc(num_taps * sizeof(float));
+
+    for(int i = 0; i < num_taps; i++) {
+        offset = i - center_index;
+        if(offset == 0)     ideal_taps[i] = 2 * cutoff;
+        else {
+            ideal_taps[i] = sinf(2 * M_PI * cutoff * offset) / (M_PI * offset);
+        }
+        fir->lpf_taps[i] = ideal_taps[i] * window_eval(i, num_taps, window);
+        sum += fir->lpf_taps[i];
+    }
+
+    if(fabsf(sum) > 1e-12f) {
+        for(int i = 0; i < num_taps; i++) {
+            fir->lpf_taps[i] /= sum;
+        }
+    }
+
+    free(ideal_taps);
+}
+
+FIRFilter* fir_filter_create(int sample_rate, int decimation_factor, float center_freq, int bandwidth) {
+    int valid = (sample_rate > 0) && (decimation_factor > 0) && (bandwidth > 0) && (bandwidth / 2 < sample_rate);
+    if(!valid)  return NULL; 
+        
+    FIRFilter* fir = (FIRFilter*)malloc(sizeof(FIRFilter));
+    if(!fir)    return NULL;
+
+    //set values
+    fir->destroy = fir_filter_destroy;
+    fir->sample_rate = sample_rate;
+    fir->decimation_factor = decimation_factor;
+    fir->center_freq = center_freq;
+    fir->bandwidth = bandwidth;
+
+    //calculate tap number N = A * sample rate / (transition bandwidth)
+    int num_taps = (int)ceilf((window_tap_factor(BLACKMAN_HARRIS) * sample_rate) / (0.25 * bandwidth));
+    if(!(num_taps%2))   num_taps++;
+    
+    fir->num_taps = num_taps;
+    fir->lpf_taps = (float*)malloc(fir->num_taps * sizeof(float));
+    fir->history = (float _Complex *)malloc(fir->num_taps * sizeof(float _Complex));
+    if(!fir->lpf_taps || !fir->history) {
+        fir->destroy(fir);
+        return NULL;
+    }
+
+    memset(fir->history, 0, fir->num_taps * sizeof(float _Complex));
+    init_lpf_taps(fir, BLACKMAN_HARRIS);
+    update_nco_step(fir);
+
+    return fir;
+}
+
+void fir_filter_destroy(FIRFilter* self) {
+    if(!self) return;
+    free(self->lpf_taps);
+    free(self->history);
+    free(self);
+}
+
+void set_fir_bandwidth(FIRFilter* self, int bandwidth) {
+    self->bandwidth = bandwidth;
+}
+
+void set_fir_center(FIRFilter* self, float center_freq) {
+    self->center_freq = center_freq;
+}
+
+
