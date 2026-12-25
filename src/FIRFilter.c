@@ -8,8 +8,8 @@
 #endif
 
 static void fir_filter_destroy(FIRFilter* self);
-
-
+void init_lpf_taps(FIRFilter* fir, window_function window);
+void update_nco_step(FIRFilter* fir);
 
 void init_lpf_taps(FIRFilter* fir, window_function window) {
     float cutoff = fir->bandwidth / 2.0f / fir->sample_rate;
@@ -40,6 +40,13 @@ void init_lpf_taps(FIRFilter* fir, window_function window) {
     free(ideal_taps);
 }
 
+void update_nco_step(FIRFilter* fir) {
+    if(!fir | fir->sample_rate <= 0)    return;
+    float dtheta = 2.0f * M_PI * fir->center_freq / fir->sample_rate;
+    float _Complex step = cosf(dtheta) - sinf(dtheta) * I; 
+    fir->nco_step = step;
+}
+
 FIRFilter* fir_filter_create(int sample_rate, int decimation_factor, float center_freq, int bandwidth) {
     int valid = (sample_rate > 0) && (decimation_factor > 0) && (bandwidth > 0) && (bandwidth / 2 < sample_rate);
     if(!valid)  return NULL; 
@@ -53,6 +60,9 @@ FIRFilter* fir_filter_create(int sample_rate, int decimation_factor, float cente
     fir->decimation_factor = decimation_factor;
     fir->center_freq = center_freq;
     fir->bandwidth = bandwidth;
+
+    //initialize nco phasor to 1 + j0
+    fir->nco = 1.0f + 0.0f * I;
 
     //calculate tap number N = A * sample rate / (transition bandwidth)
     int num_taps = (int)ceilf((window_tap_factor(BLACKMAN_HARRIS) * sample_rate) / (0.25 * bandwidth));
@@ -81,11 +91,22 @@ void fir_filter_destroy(FIRFilter* self) {
 }
 
 void set_fir_bandwidth(FIRFilter* self, int bandwidth) {
+    if(!self | bandwidth <= 0 | (bandwidth / 2) <= self->sample_rate) return;
     self->bandwidth = bandwidth;
 }
 
 void set_fir_center(FIRFilter* self, float center_freq) {
+    if(!self) return;
     self->center_freq = center_freq;
+}
+
+void fir_reset(FIRFilter* self) {
+    if(!self) return;
+
+    //reset history, nco, decimation count
+    memset(self->history, 0, sizeof(float _Complex) * self->num_taps);
+    self->nco = 1.0f + 0.0f * I;
+    self->decimation_count = 0;
 }
 
 
