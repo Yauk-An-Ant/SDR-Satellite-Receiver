@@ -91,7 +91,7 @@ void fir_filter_destroy(FIRFilter* self) {
 }
 
 void set_fir_bandwidth(FIRFilter* self, int bandwidth) {
-    if(!self | bandwidth <= 0 | (bandwidth / 2) <= self->sample_rate) return;
+    if(!self || bandwidth <= 0 || (bandwidth / 2) <= self->sample_rate) return;
     self->bandwidth = bandwidth;
 }
 
@@ -109,4 +109,44 @@ void fir_reset(FIRFilter* self) {
     self->decimation_count = 0;
 }
 
+int fir_process(FIRFilter* fir, float _Complex *input, float _Complex *output, int n) {
+    if(!fir || !input || !output || fir->num_taps <= 0 || fir->decimation_factor <= 0 || n <= 0)    return 0;
+
+    int samples_processed = 0;
+    for(int k = 0; k < n; k++) {
+        //update nco with nco_step (theta += dtheta)
+        fir->nco *= fir->nco_step;
+
+        //renorm nco every 1000 samples
+        if(k % 1000 == 0) {
+            float mag = cabsf(fir->nco);
+            if(mag > 0)
+                fir->nco /= mag;
+        }
+
+        //mix to baseband
+        float _Complex sample = input[k] * fir->nco;
+        fir->history[fir->history_index] = sample;
+        
+        //index increments
+        int newest = fir->history_index;
+        fir->history_index = ++(fir->history_index) % fir->num_taps;
+        fir->decimation_count++;
+
+        
+        if(fir->decimation_count == fir->decimation_factor) {
+            //discrete conv
+            float _Complex conv = 0.0f + 0.0f * I;
+            for(int i = 0; i < fir->num_taps; i++) {
+                conv += fir->lpf_taps[i] * fir->history[(newest + fir->num_taps - i) % fir->num_taps];
+            }
+
+            output[samples_processed] = conv;
+            samples_processed++;
+            fir->decimation_count = 0;
+        }
+    }
+
+    return samples_processed;
+}
 

@@ -27,6 +27,6 @@ void set_fir_bandwidth(FIRFilter* self, int bandwidth);
 void set_fir_center(FIRFilter* self, float center_freq);
 void fir_reset(FIRFilter* self);
 
-int fir_process(FIRFilter* self, float _Complex *input, float _Complex *output, int n);
+int fir_process(FIRFilter* fir, float _Complex *input, float _Complex *output, int n);
 
 #endif
