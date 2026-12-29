@@ -18,7 +18,7 @@ typedef struct FIRFilter {
     int history_index;
     int decimation_count;
 
-    void (*destroy)(FIRFilter* self);
+    void (*destroy)(struct FIRFilter* self);
 } FIRFilter;
 
 FIRFilter* fir_filter_create(int sample_rate, int decimation_factor, float center_freq, int bandwidth);
@@ -27,6 +27,7 @@ void set_fir_bandwidth(FIRFilter* self, int bandwidth);
 void set_fir_center(FIRFilter* self, float center_freq);
 void fir_reset(FIRFilter* self);
 
-int fir_process(FIRFilter* fir, float _Complex *input, float _Complex *output, int n);
+//input const because fir filter will not modify input just read and store in ooutput
+int fir_process(FIRFilter* fir, const float _Complex *input, float _Complex *output, int n);
 
 #endif

@@ -1,5 +1,6 @@
 import math
 import struct
+import numpy as np
 
 def write_to_bin(filename, num_samples, data_real, data_imag):
     with open(f"data/{filename}", "wb") as f:
@@ -22,8 +23,22 @@ def initial_test_data_gen(num_samples):
 
     return real, imag
 
+def frequency_to_array(freqs, sample_rate, num_samples, normalize) -> np.ndarray:
+    t = np.arange(num_samples, dtype=np.float64) / sample_rate
+    signal = np.zeros(num_samples, dtype=np.float64)
+
+    for freq in freqs:
+        signal += np.sin(2.0 * np.pi * freq * t)
+    
+    if normalize and len(freqs) > 0:
+        signal /= len(freqs)
+
+    return signal
+
+
+
 if __name__ == "__main__":
     num_samples = 16384
     real, imag = initial_test_data_gen(num_samples);
-
-    write_to_bin("test_recording.bin", num_samples, real, imag)
+    signal = frequency_to_array([200], 1000, 1000, True)
+    print(*signal, sep="f + 0.0f * I, ")

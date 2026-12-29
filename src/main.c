@@ -1,13 +1,21 @@
 #include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <complex.h>
 #include "BinaryFileSource.h"
+#include "FIRFilter.h"
+#include "test.h"
 
 #define CHUNK_SIZE 1024
 
 //test for milestone 1
 int file_test();
+//test for milestone 2
+int fir_test();
+static float avg_magnitude(const float _Complex *buf, int start_idx, int end_idx);
 
 int main() {
-    return file_test();
+    return fir_test();
 }
 
 int file_test() {
@@ -32,4 +40,42 @@ int file_test() {
     printf("Successfully read %zu samples from %zu chunks in file.\n", total_samples_read, chunks_processed);
     isource->destroy(isource);
     return 0;
+}
+
+// Milestone 2 Tests (FIR Filter/Channelization)
+int fir_test() {
+    avg_magnitude(sine_75hz_100, 0, 1000);
+    
+    //test on 200 Hz sinusoid
+    int decimation_factor = 4;
+    int n = 1000;
+    int out_n = 0;
+    float _Complex *output = (float _Complex*)malloc(sizeof(float _Complex) * n);
+    if(!output)     return 1;
+    FIRFilter* fir = fir_filter_create(1000, decimation_factor, 75.0f, 50);
+    out_n = fir_process(fir, sine_200hz_100, output, n);
+    float mag_200 = avg_magnitude(output, 0, out_n);
+
+    out_n = fir_process(fir, sine_75hz_100, output, n);    
+    float mag_75 = avg_magnitude(output, 0, out_n);
+
+    printf("200 Hz avg mag: %.4f  75 Hz avg mag: %.4f\n", mag_200, mag_75);
+    if (mag_75 <= mag_200) {
+        printf("FAIL\n");
+    }
+
+    fir->destroy(fir);
+    free(output);
+    return 0;
+}
+
+static float avg_magnitude(const float _Complex *buf, int start_idx, int end_idx) {
+    if (buf == NULL || start_idx < 0 || end_idx <= start_idx) {
+        return 0.0f;
+    }
+    float sum = 0.0f;
+    for (int i = start_idx; i < end_idx; i++) {
+        sum += cabsf(buf[i]);
+    }
+    return sum / (float)(end_idx - start_idx);
 }

@@ -2,6 +2,7 @@
 #include "window.h"
 #include <stdlib.h>
 #include <math.h>
+#include <string.h>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -41,7 +42,7 @@ void init_lpf_taps(FIRFilter* fir, window_function window) {
 }
 
 void update_nco_step(FIRFilter* fir) {
-    if(!fir | fir->sample_rate <= 0)    return;
+    if(!fir || fir->sample_rate <= 0)    return;
     float dtheta = 2.0f * M_PI * fir->center_freq / fir->sample_rate;
     float _Complex step = cosf(dtheta) - sinf(dtheta) * I; 
     fir->nco_step = step;
@@ -71,6 +72,7 @@ FIRFilter* fir_filter_create(int sample_rate, int decimation_factor, float cente
     fir->num_taps = num_taps;
     fir->lpf_taps = (float*)malloc(fir->num_taps * sizeof(float));
     fir->history = (float _Complex *)malloc(fir->num_taps * sizeof(float _Complex));
+    fir->history_index = 0;
     if(!fir->lpf_taps || !fir->history) {
         fir->destroy(fir);
         return NULL;
@@ -109,7 +111,7 @@ void fir_reset(FIRFilter* self) {
     self->decimation_count = 0;
 }
 
-int fir_process(FIRFilter* fir, float _Complex *input, float _Complex *output, int n) {
+int fir_process(FIRFilter* fir, const float _Complex *input, float _Complex *output, int n) {
     if(!fir || !input || !output || fir->num_taps <= 0 || fir->decimation_factor <= 0 || n <= 0)    return 0;
 
     int samples_processed = 0;
@@ -130,7 +132,7 @@ int fir_process(FIRFilter* fir, float _Complex *input, float _Complex *output, i
         
         //index increments
         int newest = fir->history_index;
-        fir->history_index = ++(fir->history_index) % fir->num_taps;
+        fir->history_index = (fir->history_index + 1) % fir->num_taps;
         fir->decimation_count++;
 
         
