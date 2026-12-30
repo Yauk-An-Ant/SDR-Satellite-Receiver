@@ -44,8 +44,6 @@ int file_test() {
 
 // Milestone 2 Tests (FIR Filter/Channelization)
 int fir_test() {
-    avg_magnitude(sine_75hz_100, 0, 1000);
-    
     //test on 200 Hz sinusoid
     int decimation_factor = 4;
     int n = 1000;
@@ -53,16 +51,24 @@ int fir_test() {
     float _Complex *output = (float _Complex*)malloc(sizeof(float _Complex) * n);
     if(!output)     return 1;
     FIRFilter* fir = fir_filter_create(1000, decimation_factor, 75.0f, 50);
-    out_n = fir_process(fir, sine_200hz_100, output, n);
+    out_n = fir_process(fir, sine_200hz_1000, output, n);
     float mag_200 = avg_magnitude(output, 0, out_n);
 
-    out_n = fir_process(fir, sine_75hz_100, output, n);    
+    out_n = fir_process(fir, sine_75hz_1000, output, n);    
     float mag_75 = avg_magnitude(output, 0, out_n);
 
     printf("200 Hz avg mag: %.4f  75 Hz avg mag: %.4f\n", mag_200, mag_75);
     if (mag_75 <= mag_200) {
         printf("FAIL\n");
     }
+
+    //mutli frequency test
+    float _Complex *multi_freq = (float _Complex*) malloc(sizeof(float _Complex) * n);
+    for(int i = 0; i < n; i++) {
+        multi_freq[i] = sine_200hz_1000[i] + sine_75hz_1000[i];
+    }
+    out_n = fir_process(fir, multi_freq, output, n);
+    printf("200Hz+75Hz avg mag: %.4f\n", avg_magnitude(output, 0, out_n)); //should be around 0.5
 
     fir->destroy(fir);
     free(output);
